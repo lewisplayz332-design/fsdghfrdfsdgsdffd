@@ -1,0 +1,150 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>LEWIS PY HOST</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
+    <style>
+        body { background-color: #0a0a0c; color: #ffffff; font-family: 'Inter', sans-serif; }
+        .card { background-color: #121217; border: 1px solid #1f1f2e; border-radius: 12px; padding: 24px; box-shadow: 0 4px 20px rgba(0,0,0,0.5); }
+        .input-field { background-color: #0a0a0c; border: 1px solid #2d2d3d; color: #ffffff; border-radius: 6px; padding: 8px 12px; width: 100%; font-size: 14px; transition: 0.3s; }
+        .input-field:focus { outline: none; border-color: #00ffcc; box-shadow: 0 0 8px rgba(0,255,204,0.3); }
+        .btn-green { background-color: #00ffcc; color: #0a0a0c; border-radius: 6px; padding: 8px 16px; font-weight: 700; cursor: pointer; text-transform: uppercase; border: 1px solid #00ffcc; transition: 0.3s; }
+        .btn-green:hover { background-color: transparent; color: #00ffcc; box-shadow: 0 0 15px rgba(0,255,204,0.5); }
+        .btn-red { background-color: #ff0055; color: #ffffff; border-radius: 6px; padding: 8px 16px; font-weight: 700; cursor: pointer; text-transform: uppercase; border: 1px solid #ff0055; transition: 0.3s; }
+        .btn-red:hover { background-color: transparent; color: #ff0055; box-shadow: 0 0 15px rgba(255,0,85,0.5); }
+        .terminal { background-color: #000000; border: 1px solid #1f1f2e; border-radius: 8px 8px 0 0; padding: 16px; height: 320px; overflow-y: auto; font-family: 'Courier New', Courier, monospace; font-size: 13px; color: #00ffcc; }
+        .terminal div { margin-bottom: 2px; white-space: pre-wrap; word-break: break-word; }
+        .title { text-align: center; font-size: 28px; font-weight: 700; letter-spacing: 2px; color: #ffffff; text-shadow: 0 0 10px rgba(0,255,204,0.3); margin-bottom: 24px; }
+        .file-item { background-color: #1a1a24; border-radius: 6px; padding: 12px; margin-bottom: 8px; display: flex; justify-content: space-between; align-items: center; border-left: 3px solid #00ffcc; }
+        .stdin-row { background-color: #000; border: 1px solid #1f1f2e; border-top: none; border-radius: 0 0 8px 8px; display: flex; align-items: center; padding: 8px 16px; gap: 8px; }
+        .stdin-prompt { color: #00ffcc; font-family: 'Courier New', monospace; font-size: 14px; font-weight: 700; }
+        .stdin-input { background: transparent; border: none; outline: none; color: #ffffff; font-family: 'Courier New', monospace; font-size: 14px; flex: 1; }
+    </style>
+</head>
+<body class="p-8 flex justify-center items-center min-h-screen">
+    <div class="w-full max-w-4xl space-y-6">
+        <div class="title">LEWIS PY HOST</div>
+
+        <div class="card">
+            <h2 class="text-sm font-bold text-white uppercase tracking-wider mb-4">Upload .py File</h2>
+            <form method="POST" action="/upload" enctype="multipart/form-data" class="flex space-x-2">
+                <input type="file" name="file" accept=".py" class="input-field">
+                <button type="submit" class="btn-green whitespace-nowrap">Upload</button>
+            </form>
+        </div>
+
+        <div class="card">
+            <h2 class="text-sm font-bold text-white uppercase tracking-wider mb-4">Your Scripts</h2>
+            <div class="space-y-2">
+                {% for file in files %}
+                <div class="file-item">
+                    <div class="flex flex-col">
+                        <span class="text-white font-bold text-sm">{{ file.name }}</span>
+                        <span class="text-gray-500 text-xs">{{ file.size }} bytes {% if file.running %}· <span class="text-green-400">RUNNING</span>{% endif %}</span>
+                    </div>
+                    <div class="flex space-x-2">
+                        {% if file.running %}
+                            <a href="/stop/{{ file.id }}" class="btn-red text-xs">Stop</a>
+                        {% else %}
+                            <a href="/run/{{ file.id }}" class="btn-green text-xs">Run</a>
+                        {% endif %}
+                        <a href="/delete/{{ file.id }}" class="btn-red text-xs" onclick="return confirm('Delete file?')">Delete</a>
+                    </div>
+                </div>
+                {% else %}
+                <p class="text-gray-500 text-sm">No files uploaded.</p>
+                {% endfor %}
+            </div>
+        </div>
+
+        <div class="card">
+            <div class="flex justify-between items-center mb-2">
+                <h2 class="text-sm font-bold text-white uppercase tracking-wider">Terminal</h2>
+                <select id="log-selector" class="bg-gray-800 text-white border border-gray-600 rounded px-2 py-1 text-sm" onchange="loadLogs()">
+                    <option value="">-- Select a script --</option>
+                    {% for file in files %}
+                    <option value="{{ file.id }}">{{ file.name }}</option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div id="terminal-box" class="terminal">
+                <div class="text-gray-500">Select a script above to view output...</div>
+            </div>
+            <!-- Inline stdin row -->
+            <div class="stdin-row">
+                <span class="stdin-prompt">&gt;</span>
+                <input type="text" id="stdin-input" class="stdin-input" placeholder="type here and press enter..." autocomplete="off">
+                <button onclick="sendStdin()" class="btn-green text-xs">Send</button>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        let logInterval = null;
+        let currentFileId = null;
+
+        async function loadLogs() {
+            const fileId = document.getElementById('log-selector').value;
+            const terminal = document.getElementById('terminal-box');
+            currentFileId = fileId;
+
+            if (!fileId) {
+                terminal.innerHTML = '<div class="text-gray-500">Select a script above to view output...</div>';
+                if (logInterval) clearInterval(logInterval);
+                return;
+            }
+
+            if (logInterval) clearInterval(logInterval);
+
+            async function fetchLogs() {
+                try {
+                    const res = await fetch('/logs/' + fileId);
+                    const data = await res.json();
+                    if (data.logs && data.logs.length > 0) {
+                        terminal.innerHTML = data.logs.map(line => `<div>${escapeHtml(line)}</div>`).join('');
+                        terminal.scrollTop = terminal.scrollHeight;
+                    } else {
+                        terminal.innerHTML = '<div class="text-gray-500">No output yet. Click Run to start.</div>';
+                    }
+                } catch (e) {}
+            }
+
+            fetchLogs();
+            logInterval = setInterval(fetchLogs, 1200);
+        }
+
+        async function sendStdin() {
+            if (!currentFileId) return alert("Select a script first.");
+            const input = document.getElementById('stdin-input');
+            const text = input.value;
+            if (text.length === 0) return;
+
+            const res = await fetch('/stdin/' + currentFileId, {
+                method: 'POST',
+                headers: {'Content-Type': 'application/json'},
+                body: JSON.stringify({text: text})
+            });
+
+            if (res.ok) {
+                input.value = '';
+            } else {
+                const err = await res.json();
+                alert("Failed: " + (err.error || "unknown"));
+            }
+        }
+
+        document.getElementById('stdin-input').addEventListener('keydown', function(e) {
+            if (e.key === 'Enter') {
+                e.preventDefault();
+                sendStdin();
+            }
+        });
+
+        function escapeHtml(s) {
+            return s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+        }
+    </script>
+</body>
+</html>

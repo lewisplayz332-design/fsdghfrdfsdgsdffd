@@ -1,0 +1,17 @@
+flask
+gunicorn
+requests
+python-telegram-bot
+telethon
+pyrogram
+discord.py
+discord.py-self
+py-cord
+nextcord
+hikari
+aiogram
+aiohttp
+websockets
+psutil
+python-dotenv
+Pillow
