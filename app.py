@@ -100,14 +100,17 @@ def run_file_process(file_id, filepath):
     log_to_file(file_id, f"🚀 Launching {FILES[file_id]['original_name']}")
     auto_install(file_id, filepath)
 
+    # FIX: Use basename to avoid 'uploads/uploads/...' path issues.
+    script_name = os.path.basename(filepath)
+    
     try:
         process = subprocess.Popen(
-            [sys.executable, "-u", filepath],
+            [sys.executable, "-u", script_name],
             stdin=subprocess.PIPE,
             stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT,
             text=True,
-            cwd=os.path.dirname(filepath),
+            cwd=app.config['UPLOAD_FOLDER'], # Run inside 'uploads/'
             bufsize=1,
         )
         PROCESSES[file_id] = process
